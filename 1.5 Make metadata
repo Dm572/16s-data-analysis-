@@ -1,0 +1,7 @@
+### Make metadata 
+cd /scratch/evo-epi/dm572/Nasonia_microbiome
+
+printf "sample-id\tbatch\n" > metadata.tsv
+for i in {60..94}; do printf "S%s\tnasonia\n" "$i"; done >> metadata.tsv
+
+head metadata.tsv
