@@ -1,0 +1,4 @@
+##Making unrooted tree
+qiime phylogeny fasttree \
+--i-alignment masked-aligned-rep-seqs.qza \
+--o-tree unrooted-tree.qza
