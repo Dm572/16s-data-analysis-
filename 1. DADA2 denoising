@@ -18,3 +18,8 @@ this will need to be re-run after I have checked my data
 qiime feature-table summarize \
   --i-table table-dada2.qza \
   --o-visualization table-dada2.qzv
+
+###Looking at the denoising stats 
+qiime metadata tabulate \
+--m-input-file dada2-stats.qza \
+--o-visualization dada2-stats.qzv
