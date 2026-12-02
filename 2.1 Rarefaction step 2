@@ -1,0 +1,20 @@
+## Decided on 6000 reads as it keeps 34 out of 35 samples
+#!/bin/bash
+#SBATCH --job-name=core_metrics
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=16G
+#SBATCH --time=04:00:00
+#SBATCH --export=NONE
+
+module load qiime2/2024.5
+qiime2-amplicon
+cd /scratch/evo-epi/dm572/Nasonia_microbiome
+
+qiime diversity core-metrics-phylogenetic \
+  --i-table table-dada2.qza \
+  --i-phylogeny rooted-tree.qza \
+  --p-sampling-depth 6000 \
+  --m-metadata-file metadata.tsv \
+  --p-n-jobs-or-threads $SLURM_CPUS_PER_TASK \
+  --output-dir core-metrics-XXXX
