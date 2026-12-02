@@ -1,0 +1,20 @@
+##Rarefaction - decided on max number of reads based on median from table-dada2 file (24382)
+
+module load qiime2/2024.5
+qiime2-amplicon
+cd /scratch/evo-epi/dm572/Nasonia_microbiome
+
+qiime diversity alpha-rarefaction \
+  --i-table table-dada2.qza \
+  --i-phylogeny rooted-tree.qza \
+  --p-min-depth 1000 \
+  --p-max-depth 24382 \
+  --p-steps 20 \
+  --p-iterations 10 \
+  --m-metadata-file metadata.tsv \
+  --p-metrics simpson_e \
+  --p-metrics simpson \
+  --p-metrics shannon \
+  --p-metrics observed_features \
+  --p-metrics faith_pd \
+  --o-visualization rarefaction-curve.qzv
