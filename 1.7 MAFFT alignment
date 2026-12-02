@@ -1,0 +1,11 @@
+## Aligning sequences against eachother
+qiime alignment mafft \
+--i-sequences rep-seqs-dada2.qza \
+--o-alignment aligned-rep-seqs.qza
+
+##Masking 
+qiime alignment mask \
+--i-alignment aligned-rep-seqs.qza \
+--p-max-gap-frequency 1.0 \
+--p-min-conservation 0.4 \
+--o-masked-alignment masked-aligned-rep-seqs.qza
