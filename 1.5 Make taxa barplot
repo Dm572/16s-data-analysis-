@@ -1,0 +1,6 @@
+## Make taxa barplot 
+qiime taxa barplot \
+  --i-table table-dada2.qza \
+  --i-taxonomy taxonomy.sklearn.qza \
+  --m-metadata-file metadata.tsv \
+  --o-visualization taxa-bar-plots.dada2.qzv
