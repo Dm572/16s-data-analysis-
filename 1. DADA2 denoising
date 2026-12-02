@@ -11,3 +11,10 @@ qiime dada2 denoise-paired \
   --verbose
 ### The truncation length here is 220 base pairs - this was based on good reads in the NEOF COURSE - 
 this will need to be re-run after I have checked my data 
+
+
+### Creating the visualisation file 
+
+qiime feature-table summarize \
+  --i-table table-dada2.qza \
+  --o-visualization table-dada2.qzv
