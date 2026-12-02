@@ -1,0 +1,18 @@
+#!/bin/bash
+#SBATCH --job-name=classify
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=12
+#SBATCH --mem=64G
+#SBATCH --time=06:00:00
+#SBATCH --export=NONE
+
+module load qiime2/2024.5
+qiime2-amplicon
+cd /scratch/evo-epi/dm572/Nasonia_microbiome
+
+qiime feature-classifier classify-sklearn \
+  --i-classifier /scratch/evo-epi/dm572/gg2/gg2-v34.classifier.trained.qza \
+  --p-confidence 0.7 \
+  --i-reads rep-seqs-dada2.qza \
+  --o-classification taxonomy.sklearn.qza \
+  --p-n-jobs $SLURM_CPUS_PER_TASK
