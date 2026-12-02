@@ -1,0 +1,13 @@
+
+##Using DADA2 to denoise and identify the ASVs among the samples 
+qiime dada2 denoise-paired \
+  --i-demultiplexed-seqs demux.qza \
+  --p-trunc-len-f 220 \
+  --p-trunc-len-r 220 \
+  --p-n-threads 16 \
+  --o-representative-sequences rep-seqs-dada2.qza \
+  --o-table table-dada2.qza \
+  --o-denoising-stats dada2-stats.qza \
+  --verbose
+### The truncation length here is 220 base pairs - this was based on good reads in the NEOF COURSE - 
+this will need to be re-run after I have checked my data 
