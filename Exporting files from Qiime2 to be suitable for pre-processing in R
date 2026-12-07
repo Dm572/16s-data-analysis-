@@ -1,0 +1,3 @@
+qiime tools export --input-path rooted-tree.qza --output-path exported-tree
+qiime tools export --input-path rep-seqs-dada2.qza --output-path exported-seqs
+qiime tools export --input-path taxonomy.qza --output-path exported-tax
