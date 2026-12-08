@@ -448,9 +448,6 @@ taxon_abund1.pa = as.data.frame(cbind(rownames(taxon_abund1.pa),
                                       taxon_abund1.pa$taxon_abund1.pa))
 taxon_abund1.pa$V2 = as.numeric(as.character(taxon_abund1.pa$V2))
 
-#Add the Prevelance column
-colnames(all_working)[3] = "prevalence"
-
 #OTU Abundance
 #2  Pedobacter_B_887417_55         1
 #1     Sphingobacterium_44         1
@@ -535,15 +532,14 @@ write.csv(taxon_abund.pa2, "taxon_abund.pa2.csv", row.names = FALSE)
 #This includes a function to sort, otherwise they will come out in the order 
 #of the factor levels
 ggplot(topbugs, aes(x = Abundance, y = reorder(OTU, Abundance))) +
-  geom_point(aes(size = Percent_Prevelance,colour = Percent_Prevelance)) +   
-  scale_colour_gradient(low="black", high="red")+  
-  scale_fill_discrete(name="Prevelance") +  
-  scale_size(range=c(1,6)) +  
-  guides(color=guide_legend(), size = guide_legend()) +  
-  xlab("Abundance") +   
-  ggtitle("Most Common OTUs")+  
-  scale_x_log10()+  
-  theme(axis.title.y = element_blank()) 
+  geom_point(aes(size = Percent_Prevalence, colour = Percent_Prevalence)) +
+  scale_colour_gradient(low = "black", high = "red") +
+  scale_size(range = c(1, 6)) +
+  guides(colour = guide_legend(), size = guide_legend()) +
+  xlab("Abundance") +
+  ggtitle("Most Common OTUs") +
+  scale_x_log10() +
+  theme(axis.title.y = element_blank())
 
 ## Check abundance range 
 summary(taxon_abund.pa2$Abundance)
@@ -594,7 +590,7 @@ topbugs <- rbind(topbugs, other_row)
 
 
 # Check dimensions and results
-dim(topbugs) #[1] 103   4
+dim(topbugs) #[1] 21  4
 head(topbugs)
 tail(topbugs)
 
@@ -829,7 +825,7 @@ pa2 <- plot_ordered_bar_x_order(top20,
   theme(axis.text.y = element_blank()) +
   scale_y_continuous(expand = c(0, 0)) +
   theme(axis.title.y = element_text(size = 6, face = "bold"),
-        axis.text.x = element_blank(),
+        axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5, size = 6),
         axis.ticks.y = element_blank()) +
   theme(legend.title = element_text(size = 6, face = "bold")) +
   theme(legend.text = element_text(size = 6)) +
