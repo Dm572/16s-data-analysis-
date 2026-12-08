@@ -1,0 +1,464 @@
+###############################################################################
+# 16S rRNA amplicon analysis: QIIME2 output -> phyloseq
+#
+# Input files (all in the working directory):
+#   table.tsv             feature counts exported from QIIME2 (via biom convert)
+#   taxonomy.tsv         exported from taxonomy.qza
+#   tree.nwk             exported from rooted-tree.qza
+#   dna-sequences.fasta  exported from rep-seqs-dada2.qza
+#   sample_metadata.csv  one row per sample, first column = sample.id
+#
+# Export on the cluster first, e.g.:
+#   qiime tools export --input-path taxonomy.qza      --output-path exported-tax
+#   qiime tools export --input-path rooted-tree.qza   --output-path exported-tree
+#   qiime tools export --input-path rep-seqs-dada2.qza --output-path exported-seqs
+###############################################################################
+
+
+## ---- 0. Packages and settings ---------------------------------------------
+
+library(phyloseq)
+library(decontam)
+library(ggplot2)
+library(dplyr)
+library(ape)
+library(Biostrings)
+library(vegan)
+library(RColorBrewer)
+library(dendextend)
+library(ggdendro)
+library(grid)
+
+# --- settings you may want to change ---
+sample_label       <- "sample"    # sample_type value of the real samples
+negative_label     <- "control"   # sample_type value used as negatives in decontam
+min_reads_sample   <- 1000        # samples below this depth are dropped before rarefying
+rare_seed          <- 2384
+abundance_cutoff   <- 5000        # OTUs above this many reads are shown individually
+rho_cutoff         <- -0.2        # qPCR correlation cut-off (negative = contaminant-like)
+pval_cutoff        <- 0.05
+decontam_threshold <- 0.1
+
+remove_cyanobacteria <- FALSE     # GTDB phylum name is "Cyanobacteriota"
+remove_mitochondria  <- FALSE
+
+# which contaminant lists are actually removed
+remove_qpcr_contaminants <- TRUE
+remove_prev_contaminants <- TRUE
+remove_freq_contaminants <- FALSE # frequency hits are reported but not removed (as before)
+
+
+treatment_cols <- c(Control = "steelblue", Glyphosate = "firebrick")
+
+
+## ---- 1. Import data -------------------------------------------------------
+
+# Counts (first line of table.tsv is a comment from biom convert)
+otu <- as.matrix(read.delim("table.tsv", skip = 1, row.names = 1, check.names = FALSE))
+
+# Taxonomy: split the QIIME2 "Taxon" string into 7 ranks
+tax <- read.delim("taxonomy.tsv", row.names = 1)
+rank_names_7 <- c("Kingdom", "Phylum", "Class", "Order", "Family", "Genus", "Species")
+
+split_taxon <- function(x) {
+  parts <- strsplit(x, ";\\s*")[[1]]
+  c(parts, rep(NA_character_, max(0, 7 - length(parts))))[1:7]
+}
+taxm <- t(vapply(as.character(tax$Taxon), split_taxon, character(7)))
+dimnames(taxm) <- list(rownames(tax), rank_names_7)
+
+# Sample metadata
+map <- read.csv("sample_metadata.csv", na.strings = c("", "NA"))
+map <- map[!is.na(map$sample.id), ]          # drops blank rows left by Excel
+rownames(map) <- map$sample.id
+map$sample.id <- NULL
+
+all_data <- phyloseq(
+  otu_table(otu, taxa_are_rows = TRUE),
+  tax_table(taxm),
+  sample_data(map),
+  phy_tree(read.tree("tree.nwk")),
+  refseq(readDNAStringSet("dna-sequences.fasta"))
+)
+
+# phyloseq silently drops names that do not match, so check
+if (nsamples(all_data) != ncol(otu)) {
+  warning("Sample names missing from sample_metadata.csv: ",
+          paste(setdiff(colnames(otu), rownames(map)), collapse = ", "))
+}
+if (ntaxa(all_data) != nrow(otu)) {
+  warning("Some features in table.tsv are missing from taxonomy/tree/sequences")
+}
+all_data
+table(sample_data(all_data)$sample_type)     # check the sample_type labels
+
+
+## ---- 2. Clean taxonomy and rename OTUs ------------------------------------
+
+tax_mat <- as(tax_table(all_data), "matrix")
+
+tax_mat <- sub("^[a-z]__", "", tax_mat)                 # remove d__, p__, ... prefixes
+tax_mat[!is.na(tax_mat) & tax_mat == ""] <- NA          # empty rank -> NA
+vague <- !is.na(tax_mat) &
+  grepl("^uncultured|Incertae_Sedis|^unidentified", tax_mat, ignore.case = TRUE)
+tax_mat[vague] <- NA                                    # vague names -> NA
+
+# Label each OTU with its most specific name (Genus upwards) plus a running number
+label_cols <- c("Genus", "Family", "Order", "Class", "Phylum", "Kingdom")
+best_name <- apply(tax_mat[, label_cols, drop = FALSE], 1, function(x) {
+  x <- x[!is.na(x)]
+  if (length(x)) x[1] else "Unclassified"
+})
+otu_ids <- paste0(unname(best_name), "_", seq_len(nrow(tax_mat)))
+
+tax_mat <- cbind(tax_mat, OTUID = otu_ids, Seq_name = rownames(tax_mat))
+tax_table(all_data) <- tax_table(tax_mat)
+taxa_names(all_data) <- otu_ids                         # also renames tree and sequences
+
+
+## ---- 3. Remove unwanted taxa ----------------------------------------------
+
+table(tax_table(all_data)[, "Kingdom"], useNA = "ifany")
+ntaxa(all_data)
+
+all_data <- subset_taxa(all_data, !Kingdom %in% c("Archaea", "Unassigned"))
+
+# NA-safe filters (subset_taxa would otherwise also drop every OTU with an NA rank)
+if (remove_cyanobacteria) {
+  all_data <- subset_taxa(all_data, is.na(Phylum) | Phylum != "Cyanobacteriota")
+}
+if (remove_mitochondria) {
+  all_data <- subset_taxa(all_data, is.na(Family) | Family != "Mitochondria")
+}
+ntaxa(all_data)
+
+# Note: no minimum-read filter on OTUs (the 20-read filter was written for a much
+# larger dataset).
+
+
+## ---- 4. Bacterial load from qPCR ------------------------------------------
+
+as_num <- function(x) suppressWarnings(as.numeric(as.character(x)))
+
+bacterial_load <- as_num(sample_data(all_data)$qPCRCN)
+if (use_log_fallback && "Log10qPCRCopy" %in% sample_variables(all_data)) {
+  bacterial_load <- ifelse(is.na(bacterial_load),
+                           10^as_num(sample_data(all_data)$Log10qPCRCopy),
+                           bacterial_load)
+}
+sample_data(all_data)$bacterial_load <- bacterial_load
+summary(sample_data(all_data)$bacterial_load)
+
+
+## ---- 5. Decontamination ---------------------------------------------------
+
+# 5a. Correlation between OTU counts and qPCR load (negative Spearman rho)
+identify_contaminant_otus <- function(physeq,
+                                      rho_cutoff = -0.2,
+                                      pval = 0.05,
+                                      qpcr_header_name = "bacterial_load",
+                                      correction_method = "hochberg") {
+  counts <- as(otu_table(physeq), "matrix")
+  if (!taxa_are_rows(physeq)) counts <- t(counts)
+  tax <- as(tax_table(physeq), "matrix")[rownames(counts), , drop = FALSE]
+  qpcr_load <- as.numeric(sample_data(physeq)[[qpcr_header_name]])
+  
+  res <- t(vapply(seq_len(nrow(counts)), function(i) {
+    ct <- tryCatch(
+      suppressWarnings(cor.test(counts[i, ], qpcr_load, method = "spearman", exact = FALSE)),
+      error = function(e) NULL)
+    if (is.null(ct)) c(NA_real_, NA_real_) else c(ct$p.value, unname(ct$estimate))
+  }, numeric(2)))
+  
+  out <- data.frame(otu_name = rownames(counts),
+                    otu_sequences_number = rowSums(counts),
+                    pvalue = res[, 1],
+                    corrected_p.value = p.adjust(res[, 1], correction_method),
+                    spearmans_rho = res[, 2],
+                    Family = tax[, "Family"],
+                    Genus = tax[, "Genus"],
+                    Species = tax[, "Species"],
+                    row.names = NULL)
+  out <- out[which(out$corrected_p.value <= pval & out$spearmans_rho <= rho_cutoff), ]
+  out[order(out$spearmans_rho), ]
+}
+
+# Run on real samples only: the pupae controls have far higher copy numbers and would
+# dominate the correlation.
+samples_only <- prune_samples(sample_data(all_data)$sample_type == sample_label, all_data)
+qpcr_contam <- identify_contaminant_otus(samples_only, rho_cutoff = rho_cutoff, pval = pval_cutoff)
+nrow(qpcr_contam)
+head(qpcr_contam)
+
+# decontam needs a strictly positive concentration
+bl <- sample_data(all_data)$bacterial_load
+bl[is.na(bl) | bl <= 0] <- 0.1
+sample_data(all_data)$bacterial_load <- bl
+
+# 5b. decontam, frequency method
+contamdf.freq <- isContaminant(all_data, method = "frequency",
+                               conc = "bacterial_load", threshold = decontam_threshold)
+table(contamdf.freq$contaminant)
+freq_idx <- which(contamdf.freq$contaminant)
+subset(contamdf.freq, contaminant == TRUE)
+if (length(freq_idx) > 0) {
+  print(plot_frequency(all_data, taxa_names(all_data)[freq_idx],
+                       conc = "bacterial_load") + xlab("DNA Concentration"))
+}
+
+# 5c. decontam, prevalence method (negative controls vs samples)
+sample_data(all_data)$Negative <- sample_data(all_data)$sample_type == negative_label
+table(sample_data(all_data)$Negative)
+stopifnot(any(sample_data(all_data)$Negative))
+
+contamdf.prev <- isContaminant(all_data, method = "prevalence",
+                               neg = "Negative", threshold = decontam_threshold)
+table(contamdf.prev$contaminant)
+prev_idx <- which(contamdf.prev$contaminant)
+write.csv(contamdf.prev[prev_idx, ], "contaminants_prevalence.csv")
+if (length(prev_idx) > 0) {
+  print(plot_frequency(all_data, taxa_names(all_data)[prev_idx],
+                       conc = "bacterial_load") + xlab("DNA Concentration"))
+}
+
+# 5d. Remove the chosen contaminants
+contaminants <- character(0)
+if (remove_qpcr_contaminants) contaminants <- union(contaminants, qpcr_contam$otu_name)
+if (remove_prev_contaminants) contaminants <- union(contaminants, rownames(contamdf.prev)[prev_idx])
+if (remove_freq_contaminants) contaminants <- union(contaminants, rownames(contamdf.freq)[freq_idx])
+
+all_working <- prune_taxa(!taxa_names(all_data) %in% contaminants, all_data)
+c(before = ntaxa(all_data), removed = length(contaminants), after = ntaxa(all_working))
+
+
+## ---- 6. Remove control samples --------------------------------------------
+
+all_working <- prune_samples(sample_data(all_working)$sample_type == sample_label, all_working)
+all_working <- prune_taxa(taxa_sums(all_working) > 0, all_working)   # drop OTUs only seen in controls
+all_working
+
+
+## ---- 7. Abundance and prevalence of OTUs ----------------------------------
+
+counts <- as(otu_table(all_working), "matrix")
+if (!taxa_are_rows(all_working)) counts <- t(counts)
+
+abund_df <- data.frame(OTU = rownames(counts),
+                       Abundance = rowSums(counts),
+                       Prevalence = rowSums(counts > 0),
+                       row.names = NULL)
+abund_df$Percent_Prevalence <- round(100 * abund_df$Prevalence / nsamples(all_working), 2)
+abund_df <- abund_df[order(abund_df$Abundance, decreasing = TRUE), ]
+
+summary(abund_df$Abundance)
+head(abund_df, 20)
+write.csv(abund_df, "taxon_abund.pa2.csv", row.names = FALSE)
+
+# how many OTUs would be shown at different cut-offs
+sapply(c(10, 50, 100, 500, 1000), function(x) sum(abund_df$Abundance > x))
+
+# OTUs above the cut-off plotted individually, the rest pooled as "Other OTUs"
+topbugs   <- subset(abund_df, Abundance > abundance_cutoff)
+otherbugs <- subset(abund_df, Abundance <= abundance_cutoff)
+
+other_row <- data.frame(OTU = paste(nrow(otherbugs), "Other OTUs"),
+                        Abundance = sum(otherbugs$Abundance),
+                        Prevalence = NA,
+                        Percent_Prevalence = NA)
+topbugs <- rbind(topbugs, other_row)
+stopifnot(sum(topbugs$Abundance) == sum(abund_df$Abundance))   # no reads lost
+write.csv(topbugs, "topbugs.csv", row.names = FALSE)
+
+ggplot(topbugs, aes(x = Abundance, y = reorder(OTU, Abundance))) +
+  geom_point(aes(size = Percent_Prevalence, colour = Percent_Prevalence)) +
+  scale_colour_gradient(low = "black", high = "red") +
+  scale_size(range = c(1, 6)) +
+  guides(colour = guide_legend(), size = guide_legend()) +
+  scale_x_log10() +
+  xlab("Abundance") +
+  ggtitle("Most Common OTUs") +
+  theme(axis.title.y = element_blank())
+
+
+## ---- 8. Rarefaction -------------------------------------------------------
+
+# Rarefaction curves (samples as rows)
+rarecurve(t(counts), step = 1000, label = FALSE,
+          xlab = "Sequencing depth (number of reads)",
+          ylab = "Number of observed OTUs",
+          main = "Rarefaction curves")
+
+# Drop shallow samples, then rarefy to the smallest remaining depth
+all_work1 <- prune_samples(sample_sums(all_working) >= min_reads_sample, all_working)
+nsamples(all_work1)
+min(sample_sums(all_work1))
+
+all_rare <- rarefy_even_depth(all_work1,
+                              sample.size = min(sample_sums(all_work1)),
+                              rngseed = rare_seed,
+                              replace = FALSE)
+summary(sample_sums(all_rare))
+
+
+## ---- 9. Colour palette for genera -----------------------------------------
+
+# Label unclassified genera so they match the palette names
+label_unclassified <- function(ps) {
+  m <- as(tax_table(ps), "matrix")
+  m[is.na(m[, "Genus"]), "Genus"] <- "Unclassified"
+  tax_table(ps) <- tax_table(m)
+  ps
+}
+
+top_50 <- prune_taxa(names(sort(taxa_sums(all_rare), decreasing = TRUE)[1:50]), all_rare)
+top_50 <- label_unclassified(top_50)
+
+genera <- unique(as.character(tax_table(top_50)[, "Genus"]))
+length(genera)
+
+my_pal <- setNames(colorRampPalette(brewer.pal(12, "Paired"))(length(genera)), genera)
+if ("Unclassified" %in% names(my_pal)) my_pal["Unclassified"] <- "grey70"
+my_pal <- c(my_pal, Other = "grey85")      # colour for the padding bar
+
+plot_bar(top_50, fill = "Genus") + scale_fill_manual(values = my_pal)
+
+
+## ---- 10. Bray-Curtis clustering -------------------------------------------
+
+counts_rare <- as(otu_table(all_rare), "matrix")
+if (taxa_are_rows(all_rare)) counts_rare <- t(counts_rare)     # samples as rows
+
+all_hc <- hclust(vegdist(counts_rare, method = "bray"))
+plot(all_hc, hang = -1, cex = 0.7, main = "Bray-Curtis clustering of samples")
+
+# Same tree with labels coloured by treatment
+dend <- as.dendrogram(all_hc)
+trt  <- as.character(data.frame(sample_data(all_rare))[labels(dend), "treatment"])
+labels_colors(dend) <- unname(treatment_cols[trt])
+plot(dend, main = "Bray-Curtis clustering by treatment")
+
+# Position of each sample along the tree, used to order the bars and strips below
+hclust_plot_order <- data.frame(
+  plot_order = match(all_hc$labels, all_hc$labels[all_hc$order]),
+  row.names  = all_hc$labels
+)
+sample_data(all_rare)$plot_order <- hclust_plot_order[sample_names(all_rare), "plot_order"]
+
+# Dendrogram panel for the combined figure
+gg_dend <- as.ggdend(dendextend::set(as.dendrogram(all_hc), "branches_lwd", 0.2))
+pa1 <- ggplot(gg_dend, labels = FALSE) +
+  theme(plot.margin = unit(c(0, -0.48, -0.8, -0.48), "cm"))
+pa1
+
+
+## ---- 11. Stacked bar plot of the top 20 OTUs, ordered by the tree ---------
+
+plot_ordered_bar_x_order <- function(physeq,
+                                     x = "Sample",
+                                     y = "Abundance",
+                                     fill = "Genus",
+                                     order.var = "plot_order",
+                                     rarefaction_level = NULL,
+                                     pad_with_other = TRUE,
+                                     leg_size = 0.5,
+                                     title = NULL,
+                                     bar_line_col = "black",
+                                     line_weight = 0.2) {
+  if (pad_with_other && length(rarefaction_level) != 1) {
+    stop("rarefaction_level must be a single number (the rarefied depth)")
+  }
+  
+  bb <- psmelt(physeq)
+  bb$Sample <- factor(bb$Sample, levels = unique(bb$Sample[order(bb[[order.var]])]))
+  bb[[fill]] <- as.character(bb[[fill]])
+  
+  # "Other" bar = reads not covered by the plotted OTUs
+  if (pad_with_other) {
+    totals <- tapply(bb$Abundance, bb$Sample, sum)
+    other <- data.frame(Sample = factor(names(totals), levels = levels(bb$Sample)),
+                        Abundance = as.numeric(rarefaction_level - totals))
+    other[[fill]] <- "Other"
+    bb <- dplyr::bind_rows(bb, other)
+  }
+  
+  bb[[fill]] <- factor(bb[[fill]], levels = rev(sort(unique(bb[[fill]]))))
+  bb <- bb[order(bb[[fill]]), ]
+  
+  p <- ggplot(bb, aes(x = .data[[x]], y = .data[[y]], fill = .data[[fill]])) +
+    geom_bar(stat = "identity", position = "stack",
+             color = bar_line_col, linewidth = line_weight) +
+    theme(axis.text.x = element_text(angle = -90, hjust = 0),
+          legend.key = element_rect(colour = "black"),
+          legend.key.size = unit(leg_size, "cm")) +
+    guides(fill = guide_legend(reverse = TRUE))
+  
+  if (!is.null(title)) p <- p + ggtitle(title)
+  p
+}
+
+top20 <- prune_taxa(names(sort(taxa_sums(all_rare), decreasing = TRUE)[1:20]), all_rare)
+top20 <- label_unclassified(top20)
+
+rare_depth <- unique(sample_sums(all_rare))      # one value after rarefaction
+stopifnot(length(rare_depth) == 1)
+
+pa2 <- plot_ordered_bar_x_order(top20, fill = "Genus", order.var = "plot_order",
+                                rarefaction_level = rare_depth) +
+  scale_y_continuous(expand = c(0, 0)) +
+  scale_fill_manual(values = my_pal, na.value = "grey") +
+  theme(axis.title.x = element_blank(),
+        axis.text.y = element_blank(),
+        axis.ticks.y = element_blank(),
+        axis.title.y = element_text(size = 6, face = "bold"),
+        axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5, size = 6),
+        legend.title = element_text(size = 6, face = "bold"),
+        legend.text = element_text(size = 6),
+        legend.key.size = unit(0.3, "cm"))
+pa2
+
+
+## ---- 12. Metadata strips under the bars -----------------------------------
+
+meta <- data.frame(sample_data(all_rare))
+meta$ID <- factor(rownames(meta), levels = rownames(meta)[order(meta$plot_order)])
+
+# genotype and treatment
+anno <- meta[, c("ID", "genotype", "treatment")]
+anno <- tidyr::pivot_longer(anno, cols = c(genotype, treatment),
+                            names_to = "variable", values_to = "value")
+anno$value <- as.factor(anno$value)
+
+pa3 <- ggplot(anno, aes(ID, variable)) +
+  geom_tile(aes(fill = value), colour = "white") +
+  guides(fill = guide_legend(title = "")) +
+  theme_minimal() +
+  theme(axis.title = element_blank(),
+        axis.text.x = element_blank(),
+        axis.text.y = element_text(size = 6),
+        axis.ticks.y = element_blank(),
+        legend.key.size = unit(0.3, "cm"),
+        legend.text = element_text(size = 6))
+pa3
+
+# qPCR (log10 copies) - not sure if this is relvant
+meta$Log10qPCRCopy <- as_num(meta$Log10qPCRCopy)
+pa4 <- ggplot(meta, aes(ID, 1)) +
+  geom_tile(aes(fill = Log10qPCRCopy), colour = "white") +
+  scale_fill_gradient(low = "yellow", high = "blue",
+                      name = "log10 qPCR\ncopies", na.value = "grey80") +
+  ylab("qPCR") +
+  theme_minimal() +
+  theme(axis.title.x = element_blank(),
+        axis.title.y = element_text(size = 6, face = "bold"),
+        axis.text = element_blank(),
+        axis.ticks = element_blank(),
+        legend.key.size = unit(0.3, "cm"),
+        legend.text = element_text(size = 6),
+        legend.title = element_text(size = 6, face = "bold"))
+pa4
+
+# Stack tree + bars + strips (needs the patchwork package)
+if (requireNamespace("patchwork", quietly = TRUE)) {
+  library(patchwork)
+  pa1 / pa2 / pa3 / pa4 + plot_layout(heights = c(1, 3, 0.4, 0.4))
+}
