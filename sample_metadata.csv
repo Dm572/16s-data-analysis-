@@ -1,0 +1,40 @@
+﻿sample-id,genotype,treatment,replicate,group,sample_type,Extraction_batch,Extraction_date,Extraction__method,Kit_lotnumber,Qubit (ng in 54uL),qPCRCt,qPCRCN,Log10qPCRCopy
+S60,Line12,Control,1,Line12_control,sample,1,14/07/2026,Qiagen_powersoilprokit,184024721,380.6,23.68,36033.297,4.556704001
+S61,Line12,Control,2,Line12_control,sample,1,14/07/2026,Qiagen_powersoilprokit,184024721,924,29.516,1394.616,3.144454643
+S62,Line12,Control,3,Line12_control,sample,2,15/07/2026,Qiagen_powersoilprokit,184024721,935,29.541,1375.329,3.138406601
+S63,Line12,Glyphosate,1,Line12_glyphosate,sample,1,14/07/2026,Qiagen_powersoilprokit,184024721,814,29.318,1558.194,3.192621528
+S64,Line12,Glyphosate,2,Line12_glyphosate,sample,1,14/07/2026,Qiagen_powersoilprokit,184024721,378.4,28.908,1959.589,3.292164993
+S65,Line12,Glyphosate,3,Line12_glyphosate,sample,1,14/07/2026,Qiagen_powersoilprokit,184024721,446.6,28.923,1941.594,3.288158421
+S66,Line50,Control,1,Line50_control,sample,2,15/07/2026,Qiagen_powersoilprokit,184024721,1001,28.573,2368.93,3.374552228
+S67,Line50,Control,2,Line50_control,sample,1,14/07/2026,Qiagen_powersoilprokit,184024721,957,29.556,1395.443,3.144712101
+S68,Line50,Control,3,Line50_control,sample,1,14/07/2026,Qiagen_powersoilprokit,184024721,693,28.135,3015.023,3.479290629
+S69,Line50,Glyphosate,1,Line50_glyphosate,sample,2,15/07/2026,Qiagen_powersoilprokit,184024721,990,29.35,1539.259,3.187311702
+S70,Line50,Glyphosate,2,Line50_glyphosate,sample,1,14/07/2026,Qiagen_powersoilprokit,184024721,418,29.337,1541.903,3.188057053
+S71,Line50,Glyphosate,3,Line50_glyphosate,sample,2,15/07/2026,Qiagen_powersoilprokit,184024721,902,29.105,1753.66,3.243945396
+S72,Line51,Control,1,Line51_control,sample,2,15/07/2026,Qiagen_powersoilprokit,184024721,1232,29.659,1291.378,3.111053383
+S73,Line51,Control,2,Line51_control,sample,1,14/07/2026,Qiagen_powersoilprokit,184024721,389.4,28.982,1914.111,3.281967119
+S74,Line51,Control,3,Line51_control,sample,1,14/07/2026,Qiagen_powersoilprokit,184024721,577.5,28.658,2250.337,3.352247561
+S75,Line51,Glyphosate,1,Line51_glyphosate,sample,2,15/07/2026,Qiagen_powersoilprokit,184024721,682,29.303,1577.163,3.19787658
+S76,Line51,Glyphosate,2,Line51_glyphosate,sample,2,15/07/2026,Qiagen_powersoilprokit,184024721,918.5,29.264,1606.98,3.206010472
+S77,Line51,Glyphosate,3,Line51_glyphosate,sample,2,15/07/2026,Qiagen_powersoilprokit,184024721,951.5,29.312,1564.646,3.194416094
+S78,Line4,Control,1,Line4_control,sample,2,15/07/2026,Qiagen_powersoilprokit,184024721,1017.5,29.112,1747.753,3.242480056
+S79,Line4,Control,2,Line4_control,sample,2,15/07/2026,Qiagen_powersoilprokit,184024721,583,29.013,1859.934,3.269497533
+S80,Line4,Control,3,Line4_control,sample,1,14/07/2026,Qiagen_powersoilprokit,184024721,484,29.37,1512.788,3.179778071
+S81,Line4,Glyphosate,1,Line4_glyphosate,sample,2,15/07/2026,Qiagen_powersoilprokit,184024721,1056,29.379,1505.588,3.177706145
+S82,Line4,Glyphosate,2,Line4_glyphosate,sample,2,15/07/2026,Qiagen_powersoilprokit,184024721,951.5,29.231,1634.656,3.213426373
+S83,Line4,Glyphosate,3,Line4_glyphosate,sample,1,14/07/2026,Qiagen_powersoilprokit,184024721,638,29.466,1435.772,3.15708548
+S84,Line97,Control,1,Line97_control,sample,2,15/07/2026,Qiagen_powersoilprokit,184024721,1006.5,29.306,1569.124,3.195657265
+S85,Line97,Control,2,Line97_control,sample,2,15/07/2026,Qiagen_powersoilprokit,184024721,913,29.452,1448.805,3.161009936
+S86,Line97,Control,3,Line97_control,sample,1,14/07/2026,Qiagen_powersoilprokit,184024721,687.5,29.318,1560.254,3.193195305
+S87,Line97,Glyphosate,1,Line97_glyphosate,sample,1,14/07/2026,Qiagen_powersoilprokit,184024721,365.2,29.128,1739.03,3.240307074
+S88,Line97,Glyphosate,2,Line97_glyphosate,sample,1,14/07/2026,Qiagen_powersoilprokit,184024721,748,28.682,2231.145,3.348527796
+S89,Line97,Glyphosate,3,Line97_glyphosate,sample,1,14/07/2026,Qiagen_powersoilprokit,184024721,874.5,29.035,1824.345,3.261106971
+S90,NegativeControl,Pupae,1,NegativeControl_Pupae,Pupae,1,14/07/2026,Qiagen_powersoilprokit,184024721,,16.797,"1,669,071.00",6.222474811
+S91,NegativeControl,Pupae,2,NegativeControl_Pupae,Pupae,2,15/07/2026,Qiagen_powersoilprokit,184024721,1298,17.482,"1,178,690.50",6.071399783
+S92,NegativeControl,Pupae,3,NegativeControl_Pupae,Pupae ,2,15/07/2026,Qiagen_powersoilprokit,184024721,1166,17.217,"1,321,852.00",6.121182832
+S93,ExtractionControl,ExtractionControl,1,ExtractionControl,control,1,14/07/2026,Qiagen_powersoilprokit,184024721,too low ,29.073,1787.034,3.252132815
+S94,ExtractionControl,ExtractionControl,2,ExtractionControl,control,2,15/07/2026,Qiagen_powersoilprokit,184024721,2.244,29.097,1763.224,3.246307489
+,,,,,,,,,,,,,
+,,,,,,,,,,,,,
+,,,,,,,,,,,,,
+,,,,,,,,,,,,,
