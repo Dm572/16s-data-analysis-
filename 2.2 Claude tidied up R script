@@ -441,21 +441,21 @@ pa3 <- ggplot(anno, aes(ID, variable)) +
 pa3
 
 # qPCR (log10 copies) - not sure if this is relvant
-meta$Log10qPCRCopy <- as_num(meta$Log10qPCRCopy)
-pa4 <- ggplot(meta, aes(ID, 1)) +
-  geom_tile(aes(fill = Log10qPCRCopy), colour = "white") +
-  scale_fill_gradient(low = "yellow", high = "blue",
-                      name = "log10 qPCR\ncopies", na.value = "grey80") +
-  ylab("qPCR") +
-  theme_minimal() +
-  theme(axis.title.x = element_blank(),
-        axis.title.y = element_text(size = 6, face = "bold"),
-        axis.text = element_blank(),
-        axis.ticks = element_blank(),
-        legend.key.size = unit(0.3, "cm"),
-        legend.text = element_text(size = 6),
-        legend.title = element_text(size = 6, face = "bold"))
-pa4
+#meta$Log10qPCRCopy <- as_num(meta$Log10qPCRCopy)
+#pa4 <- ggplot(meta, aes(ID, 1)) +
+ # geom_tile(aes(fill = Log10qPCRCopy), colour = "white") +
+ # scale_fill_gradient(low = "yellow", high = "blue",
+ #                     name = "log10 qPCR\ncopies", na.value = "grey80") +
+ # ylab("qPCR") +
+ # theme_minimal() +
+ # theme(axis.title.x = element_blank(),
+ #       axis.title.y = element_text(size = 6, face = "bold"),
+ #       axis.text = element_blank(),
+ #       axis.ticks = element_blank(),
+ #       legend.key.size = unit(0.3, "cm"),
+ #       legend.text = element_text(size = 6),
+ #       legend.title = element_text(size = 6, face = "bold"))
+#pa4
 
 # Stack tree + bars + strips (needs the patchwork package)
 if (requireNamespace("patchwork", quietly = TRUE)) {
